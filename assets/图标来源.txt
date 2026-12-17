@@ -1,0 +1,9 @@
+Logo 图标来自 ByteDance IconPark：
+  Ghost / 幽灵（图标 ID：1111，作者：白明泽）
+  来源：https://iconpark.oceanengine.com/official
+  官方 npm 包：@icon-park/svg 1.4.2（Apache-2.0）
+
+本项目的改绘：
+  - 使用 IconPark Ghost 的原始轮廓和眼睛路径
+  - 添加青绿 → 天蓝 → 蓝紫的填色渐变
+  - 添加深海蓝圆角底、柔光、描边与高光，使小尺寸托盘图标更清晰

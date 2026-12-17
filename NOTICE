@@ -1,0 +1,11 @@
+WatermarkHider
+Copyright 2026 weidaozhong
+
+This product includes a modified version of the "Ghost" icon from
+ByteDance IconPark (https://github.com/bytedance/IconPark).
+Original icon: Ghost (ID 1111), author: 白明泽.
+IconPark is licensed under the Apache License, Version 2.0.
+
+The modified icon uses the original ghost silhouette and eye paths,
+with a new gradient fill, rounded dark badge, rim, highlight and shadow.
+See assets/图标来源.txt for details.

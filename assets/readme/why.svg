@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="580" viewBox="0 0 1200 580" role="img" aria-labelledby="why-title why-desc">
+  <title id="why-title">为什么普通置顶窗口盖不住激活提示</title>
+  <desc id="why-desc">窗口 Z 序带示意图：激活提示 Worker Window 位于 ZBID 14 的 GENUINE_WINDOWS 带，普通 TopMost 窗口、缩略图和应用窗口位于 ZBID 1 的较低层。WatermarkHider 对该窗口调用 ShowWindow(SW_HIDE)，让它不可见，不创建覆盖层。</desc>
+
+  <defs>
+    <linearGradient id="why-bg" x1="40" y1="0" x2="1160" y2="580" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#07142E"/>
+      <stop offset="0.58" stop-color="#0F1B44"/>
+      <stop offset="1" stop-color="#211447"/>
+    </linearGradient>
+    <radialGradient id="why-glow" cx="0" cy="0" r="1" gradientTransform="translate(860 320) rotate(90) scale(390 360)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#32D5FF" stop-opacity="0.14"/>
+      <stop offset="0.68" stop-color="#8D7BFF" stop-opacity="0.05"/>
+      <stop offset="1" stop-color="#8D7BFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="why-top" x1="66" y1="226" x2="680" y2="308" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0C3442"/>
+      <stop offset="0.55" stop-color="#162852"/>
+      <stop offset="1" stop-color="#252056"/>
+    </linearGradient>
+    <linearGradient id="why-ghost" x1="8" y1="4" x2="40" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#72FFDA"/>
+      <stop offset="0.42" stop-color="#32D5FF"/>
+      <stop offset="1" stop-color="#8D7BFF"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="580" rx="32" fill="url(#why-bg)"/>
+  <rect width="1200" height="580" rx="32" fill="url(#why-glow)"/>
+
+  <g id="why-heading" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <text x="64" y="56" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="2.2" fill="#72FFDA">WHY IT WORKS</text>
+    <text x="64" y="113" font-size="46" font-weight="720" fill="#F5F9FF">水印在更高的窗口带</text>
+    <text x="64" y="155" font-size="24" font-weight="500" fill="#C1D2EE">普通的 TopMost、悬浮卡片和 DWM 缩略图都在下面；</text>
+    <text x="64" y="187" font-size="24" font-weight="500" fill="#C1D2EE">程序直接让最上层的水印窗口不可见。</text>
+  </g>
+
+  <!-- Window-band ladder -->
+  <g id="band-stack" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif">
+    <rect x="64" y="226" width="616" height="82" rx="18" fill="url(#why-top)" stroke="#5DEBD7" stroke-width="2.5"/>
+    <rect x="64" y="242" width="6" height="50" rx="3" fill="#72FFDA"/>
+    <text x="90" y="257" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="18" font-weight="600" letter-spacing="0.6" fill="#8BF4D8">ZBID 14 · GENUINE_WINDOWS</text>
+    <text x="90" y="292" font-size="29" font-weight="700" fill="#FFFFFF">激活提示窗口</text>
+    <rect x="470" y="249" width="184" height="38" rx="19" fill="#0D2547" stroke="#3D6497" stroke-width="1.4"/>
+    <text x="562" y="275" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="19" font-weight="600" fill="#D9E8FF">Worker Window</text>
+
+    <path d="M95 310V338" stroke="#FFD27A" stroke-width="2" stroke-dasharray="3 5" stroke-linecap="round"/>
+    <text x="112" y="331" font-size="20" font-weight="500" fill="#FFD98F">普通 TopMost 窗口无法越过这一层</text>
+
+    <rect x="64" y="346" width="616" height="54" rx="15" fill="#0B1B3A" stroke="#29416C" stroke-width="1.5"/>
+    <text x="90" y="381" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="21" font-weight="500" fill="#8EA9D0">ZBID 6–13 · Shell / 搜索 / 通知浮层</text>
+
+    <rect x="64" y="412" width="616" height="64" rx="15" fill="#0B1B3A" stroke="#29416C" stroke-width="1.5"/>
+    <text x="90" y="452" font-size="22" font-weight="600" fill="#B8CBE9">ZBID 1 · TopMost 窗口</text>
+    <text x="430" y="451" font-size="18" font-weight="500" fill="#7893BF">卡片 / 缩略图 / 各种覆盖层</text>
+
+    <rect x="64" y="488" width="616" height="64" rx="15" fill="#0B1B3A" stroke="#29416C" stroke-width="1.5"/>
+    <text x="90" y="528" font-size="22" font-weight="600" fill="#B8CBE9">ZBID 1 · 普通应用窗口</text>
+    <text x="430" y="527" font-size="18" font-weight="500" fill="#7893BF">浏览器 / 编辑器 / 聊天窗口</text>
+  </g>
+
+  <!-- Action: directly hide the top-band window -->
+  <g id="tool-action">
+    <path d="M736 270H686" stroke="#72FFDA" stroke-width="3" stroke-linecap="round"/>
+    <path d="M675 270L689 262V278Z" fill="#72FFDA"/>
+
+    <rect x="736" y="220" width="400" height="178" rx="24" fill="#0A1B3D" stroke="#3C578F" stroke-width="1.8"/>
+    <g transform="translate(757 239)">
+      <rect width="70" height="70" rx="18" fill="#0D2449" stroke="#5F7BB4" stroke-width="1.6"/>
+      <g transform="translate(14.2 9.2) scale(1.3)">
+        <path d="M8 44L12 40L16 44L20 38L24 44L28 38L32 44L36 40L40 44V20C40 11.1634 32.8366 4 24 4C15.1634 4 8 11.1634 8 20V44Z"
+              fill="url(#why-ghost)" stroke="#06122B" stroke-width="3.8" stroke-linejoin="round"/>
+        <path d="M19 20H21M31 20H33" stroke="#081735" stroke-width="4.2" stroke-linecap="round"/>
+      </g>
+    </g>
+    <text x="846" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="31" font-weight="720" fill="#FFFFFF">WatermarkHider</text>
+    <text x="846" y="296" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#A8C3E8">托盘常驻 · 每 40 ms 检查</text>
+    <path d="M758 319H1114" stroke="#29416F" stroke-width="1.4"/>
+
+    <circle cx="773" cy="344" r="15" fill="#123A37" stroke="#54D9BE" stroke-width="1.6"/>
+    <text x="773" y="351" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="18" font-weight="700" fill="#8BFFE1">1</text>
+    <text x="800" y="351" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="23" font-weight="600" fill="#E5EEFF">找到 Worker Window</text>
+
+    <circle cx="773" cy="379" r="15" fill="#123A37" stroke="#54D9BE" stroke-width="1.6"/>
+    <text x="773" y="386" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="18" font-weight="700" fill="#8BFFE1">2</text>
+    <text x="800" y="386" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="23" font-weight="700" fill="#E5EEFF">ShowWindow(SW_HIDE)</text>
+
+    <text x="738" y="454" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="32" font-weight="720" fill="#F5F9FF">不是激活工具。</text>
+    <text x="738" y="489" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="23" font-weight="500" fill="#BED0ED">只改变窗口可见性，不改许可证。</text>
+    <rect x="738" y="510" width="52" height="4" rx="2" fill="#72FFDA"/>
+    <text x="738" y="544" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#85A6D2">不注入 Explorer · 不改系统文件 · 不联网</text>
+  </g>
+</svg>
