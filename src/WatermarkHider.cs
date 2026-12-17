@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
@@ -6,6 +7,13 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using WinFormsTimer = System.Windows.Forms.Timer;
+
+[assembly: AssemblyTitle("WatermarkHider")]
+[assembly: AssemblyDescription("Hides the Windows 11 activation notice window without changing activation.")]
+[assembly: AssemblyProduct("WatermarkHider")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace WatermarkHider
 {
@@ -20,16 +28,12 @@ namespace WatermarkHider
             SetProcessDPIAware();
             if (args.Length > 0 && args[0] == "--restore")
             {
-                IntPtr window = Native.FindWatermarkWindow();
-                if (window != IntPtr.Zero)
+                List<IntPtr> windows = Native.FindWatermarkWindows();
+                foreach (IntPtr window in windows)
                 {
                     Native.ShowWindow(window, Native.SW_SHOWNA);
-                    Environment.ExitCode = 0;
                 }
-                else
-                {
-                    Environment.ExitCode = 1;
-                }
+                Environment.ExitCode = windows.Count > 0 ? 0 : 1;
                 return;
             }
 
@@ -69,6 +73,14 @@ namespace WatermarkHider
     {
         public const int SW_HIDE = 0;
         public const int SW_SHOWNA = 8;
+        public const uint EVENT_OBJECT_CREATE = 0x8000;
+        public const uint EVENT_OBJECT_SHOW = 0x8002;
+        public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
+        public delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+                                              int idObject, int idChild, uint dwEventThread,
+                                              uint dwmsEventTime);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
@@ -83,9 +95,6 @@ namespace WatermarkHider
         public static extern bool ShowWindow(IntPtr hWnd, int command);
 
         [DllImport("user32.dll")]
-        private static extern bool IsWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll")]
@@ -94,34 +103,27 @@ namespace WatermarkHider
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
-        public static bool IsAlive(IntPtr hWnd, uint expectedPid)
-        {
-            if (hWnd == IntPtr.Zero || !IsWindow(hWnd))
-            {
-                return false;
-            }
-            uint pid;
-            return GetWindowThreadProcessId(hWnd, out pid) != 0 && pid == expectedPid;
-        }
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc,
+                                                    WinEventDelegate lpfnWinEventProc, uint idProcess,
+                                                    uint idThread, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
 
         public static bool IsVisible(IntPtr hWnd)
         {
             return hWnd != IntPtr.Zero && IsWindowVisible(hWnd);
         }
 
-        public static uint GetProcessId(IntPtr hWnd)
-        {
-            uint pid;
-            GetWindowThreadProcessId(hWnd, out pid);
-            return pid;
-        }
-
         // On this Windows build the activation notice is a separate top-level window in the
         // ZBID_GENUINE_WINDOWS band. It has no title and its class name is "Worker Window".
-        // It is not returned by an out-of-process EnumWindows call, so use FindWindowEx and
-        // validate its owner, shape and position before ever touching it.
-        public static IntPtr FindWatermarkWindow()
+        // It is not returned by an out-of-process EnumWindows call, so use FindWindowEx.
+        // Returns every matching window: a transient voice overlay can briefly create a
+        // second one while the original handle is still alive.
+        public static List<IntPtr> FindWatermarkWindows()
         {
+            List<IntPtr> found = new List<IntPtr>();
             IntPtr after = IntPtr.Zero;
             for (int i = 0; i < 256; i++)
             {
@@ -137,23 +139,22 @@ namespace WatermarkHider
                 {
                     continue;
                 }
-                uint pid = GetProcessId(window);
-                if (pid == 0)
+                uint pid;
+                if (GetWindowThreadProcessId(window, out pid) == 0 || pid == 0)
                 {
                     continue;
                 }
 
                 int width = rect.Right - rect.Left;
                 int height = rect.Bottom - rect.Top;
-                // FindWindowEx(NULL, ..., "Worker Window", NULL) returns the activation
-                // notice on this build. Keep a tight geometry check so a future unrelated
-                // "Worker Window" cannot be hidden by accident.
+                // Keep a tight geometry check so a future unrelated "Worker Window"
+                // cannot be hidden by accident.
                 if (width >= 150 && width <= 600 && height >= 30 && height <= 140)
                 {
-                    return window;
+                    found.Add(window);
                 }
             }
-            return IntPtr.Zero;
+            return found;
         }
     }
 
@@ -163,8 +164,9 @@ namespace WatermarkHider
         private readonly ContextMenuStrip menu;
         private readonly WinFormsTimer timer;
         private readonly Icon appIcon;
-        private IntPtr watermarkWindow = IntPtr.Zero;
-        private uint watermarkPid;
+        private readonly Native.WinEventDelegate winEventCallback;
+        private IntPtr hookCreate = IntPtr.Zero;
+        private IntPtr hookShow = IntPtr.Zero;
         private bool exiting;
 
         public HiderContext()
@@ -192,11 +194,33 @@ namespace WatermarkHider
             tray.Visible = true;
             tray.DoubleClick += delegate { EnsureHidden(); };
 
+            // React to newly shown/created top-level windows immediately instead of waiting
+            // for the next polling tick. This is what suppresses brief flashes while a
+            // voice-input capsule or other overlay is being brought up.
+            winEventCallback = OnWinEvent;
+            hookCreate = Native.SetWinEventHook(Native.EVENT_OBJECT_CREATE, Native.EVENT_OBJECT_CREATE,
+                IntPtr.Zero, winEventCallback, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
+            hookShow = Native.SetWinEventHook(Native.EVENT_OBJECT_SHOW, Native.EVENT_OBJECT_SHOW,
+                IntPtr.Zero, winEventCallback, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
+
             timer = new WinFormsTimer();
             timer.Interval = 40;
             timer.Tick += delegate { EnsureHidden(); };
             timer.Start();
             EnsureHidden();
+        }
+
+        private void OnWinEvent(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild,
+                                uint eventThread, uint eventTime)
+        {
+            if (exiting || idObject != 0 || idChild != 0)
+            {
+                return;
+            }
+            if (eventType == Native.EVENT_OBJECT_CREATE || eventType == Native.EVENT_OBJECT_SHOW)
+            {
+                EnsureHidden();
+            }
         }
 
         private void EnsureHidden()
@@ -206,19 +230,31 @@ namespace WatermarkHider
                 return;
             }
 
-            if (watermarkWindow != IntPtr.Zero && !Native.IsAlive(watermarkWindow, watermarkPid))
+            List<IntPtr> windows = Native.FindWatermarkWindows();
+            foreach (IntPtr window in windows)
             {
-                watermarkWindow = IntPtr.Zero;
-                watermarkPid = 0;
+                if (Native.IsVisible(window))
+                {
+                    Native.ShowWindow(window, Native.SW_HIDE);
+                    if (Native.IsVisible(window))
+                    {
+                        Native.ShowWindow(window, Native.SW_HIDE);
+                    }
+                }
             }
-            if (watermarkWindow == IntPtr.Zero)
+        }
+
+        private void RemoveHooks()
+        {
+            if (hookCreate != IntPtr.Zero)
             {
-                watermarkWindow = Native.FindWatermarkWindow();
-                watermarkPid = watermarkWindow == IntPtr.Zero ? 0 : Native.GetProcessId(watermarkWindow);
+                Native.UnhookWinEvent(hookCreate);
+                hookCreate = IntPtr.Zero;
             }
-            if (watermarkWindow != IntPtr.Zero && Native.IsVisible(watermarkWindow))
+            if (hookShow != IntPtr.Zero)
             {
-                Native.ShowWindow(watermarkWindow, Native.SW_HIDE);
+                Native.UnhookWinEvent(hookShow);
+                hookShow = IntPtr.Zero;
             }
         }
 
@@ -230,9 +266,13 @@ namespace WatermarkHider
             }
             exiting = true;
             timer.Stop();
-            if (restore && watermarkWindow != IntPtr.Zero && Native.IsAlive(watermarkWindow, watermarkPid))
+            RemoveHooks();
+            if (restore)
             {
-                Native.ShowWindow(watermarkWindow, Native.SW_SHOWNA);
+                foreach (IntPtr window in Native.FindWatermarkWindows())
+                {
+                    Native.ShowWindow(window, Native.SW_SHOWNA);
+                }
             }
             tray.Visible = false;
             tray.Dispose();
@@ -244,6 +284,7 @@ namespace WatermarkHider
         {
             if (disposing)
             {
+                RemoveHooks();
                 timer.Dispose();
                 if (tray != null)
                 {

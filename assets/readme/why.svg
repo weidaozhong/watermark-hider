@@ -74,7 +74,7 @@
       </g>
     </g>
     <text x="846" y="268" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="31" font-weight="720" fill="#FFFFFF">WatermarkHider</text>
-    <text x="846" y="296" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#A8C3E8">托盘常驻 · 每 40 ms 检查</text>
+    <text x="846" y="296" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif" font-size="20" font-weight="500" fill="#A8C3E8">窗口事件即时隐藏 · 40 ms 兜底</text>
     <path d="M758 319H1114" stroke="#29416F" stroke-width="1.4"/>
 
     <circle cx="773" cy="344" r="15" fill="#123A37" stroke="#54D9BE" stroke-width="1.6"/>
