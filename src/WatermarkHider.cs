@@ -11,9 +11,9 @@ using WinFormsTimer = System.Windows.Forms.Timer;
 [assembly: AssemblyTitle("WatermarkHider")]
 [assembly: AssemblyDescription("Hides the Windows 11 activation notice window without changing activation.")]
 [assembly: AssemblyProduct("WatermarkHider")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 namespace WatermarkHider
 {
@@ -26,6 +26,14 @@ namespace WatermarkHider
         private static void Main(string[] args)
         {
             SetProcessDPIAware();
+            bool noAutostart = false;
+            foreach (string arg in args)
+            {
+                if (arg == "--no-autostart")
+                {
+                    noAutostart = true;
+                }
+            }
             if (args.Length > 0 && args[0] == "--restore")
             {
                 List<IntPtr> windows = Native.FindWatermarkWindows();
@@ -35,6 +43,13 @@ namespace WatermarkHider
                 }
                 Environment.ExitCode = windows.Count > 0 ? 0 : 1;
                 return;
+            }
+
+            // Double-clicking the released EXE should be enough to make it persist across
+            // logons. The Startup-folder shortcut points at this EXE's fixed location.
+            if (!noAutostart)
+            {
+                StartupManager.EnableForCurrentExe();
             }
 
             bool createdNew;
@@ -158,6 +173,88 @@ namespace WatermarkHider
         }
     }
 
+    internal static class StartupManager
+    {
+        private const string ShortcutName = "WatermarkHider.lnk";
+
+        public static string ShortcutPath
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), ShortcutName);
+            }
+        }
+
+        public static bool IsEnabled()
+        {
+            return File.Exists(ShortcutPath);
+        }
+
+        public static bool EnableForCurrentExe()
+        {
+            object shell = null;
+            object shortcut = null;
+            try
+            {
+                string exe = Application.ExecutablePath;
+                string directory = Path.GetDirectoryName(exe);
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null)
+                {
+                    return false;
+                }
+                shell = Activator.CreateInstance(shellType);
+                shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell,
+                                                  new object[] { ShortcutPath });
+                if (shortcut == null)
+                {
+                    return false;
+                }
+                Type shortcutType = shortcut.GetType();
+                shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { exe });
+                shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut,
+                                          new object[] { directory });
+                shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut,
+                                          new object[] { "隐藏 Windows 激活提示（不改变激活状态）" });
+                shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut,
+                                          new object[] { exe + ",0" });
+                shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+                return File.Exists(ShortcutPath);
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (shortcut != null)
+                {
+                    Marshal.FinalReleaseComObject(shortcut);
+                }
+                if (shell != null)
+                {
+                    Marshal.FinalReleaseComObject(shell);
+                }
+            }
+        }
+
+        public static bool Disable()
+        {
+            try
+            {
+                if (File.Exists(ShortcutPath))
+                {
+                    File.Delete(ShortcutPath);
+                }
+                return !File.Exists(ShortcutPath);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     internal sealed class HiderContext : ApplicationContext
     {
         private readonly NotifyIcon tray;
@@ -173,6 +270,21 @@ namespace WatermarkHider
         {
             menu = new ContextMenuStrip();
             menu.Items.Add("立即重新隐藏", null, delegate { EnsureHidden(); });
+            ToolStripMenuItem autoStartMenu = new ToolStripMenuItem("登录后自动启动");
+            autoStartMenu.Checked = StartupManager.IsEnabled();
+            autoStartMenu.Click += delegate
+            {
+                if (autoStartMenu.Checked)
+                {
+                    StartupManager.Disable();
+                }
+                else
+                {
+                    StartupManager.EnableForCurrentExe();
+                }
+                autoStartMenu.Checked = StartupManager.IsEnabled();
+            };
+            menu.Items.Add(autoStartMenu);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("退出并恢复水印", null, delegate { Quit(true); });
 
