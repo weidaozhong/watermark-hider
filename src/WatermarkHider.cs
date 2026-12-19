@@ -11,9 +11,9 @@ using WinFormsTimer = System.Windows.Forms.Timer;
 [assembly: AssemblyTitle("WatermarkHider")]
 [assembly: AssemblyDescription("Hides the Windows 11 activation notice window without changing activation.")]
 [assembly: AssemblyProduct("WatermarkHider")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 namespace WatermarkHider
 {
@@ -39,6 +39,7 @@ namespace WatermarkHider
                 List<IntPtr> windows = Native.FindWatermarkWindows();
                 foreach (IntPtr window in windows)
                 {
+                    Native.Unshield(window);
                     Native.ShowWindow(window, Native.SW_SHOWNA);
                 }
                 Environment.ExitCode = windows.Count > 0 ? 0 : 1;
@@ -109,6 +110,15 @@ namespace WatermarkHider
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool ShowWindow(IntPtr hWnd, int command);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool bRedraw);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
@@ -125,6 +135,32 @@ namespace WatermarkHider
 
         [DllImport("user32.dll")]
         public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+
+        // Give the hidden watermark window an empty visible region. Windows 11 26H2 can
+        // hand a frame to the compositor in the instant it re-shows the window, before
+        // an out-of-context SHOW event can call SW_HIDE. A window with an empty region
+        // draws nothing even if its WS_VISIBLE bit is briefly turned on.
+        public static bool Shield(IntPtr hWnd)
+        {
+            IntPtr emptyRegion = CreateRectRgn(0, 0, 0, 0);
+            if (emptyRegion == IntPtr.Zero)
+            {
+                return false;
+            }
+            // On success the system owns the region; only delete it when the call fails.
+            if (SetWindowRgn(hWnd, emptyRegion, true) == 0)
+            {
+                DeleteObject(emptyRegion);
+                return false;
+            }
+            return true;
+        }
+
+        // Passing NULL restores the default (whole-window) region.
+        public static void Unshield(IntPtr hWnd)
+        {
+            SetWindowRgn(hWnd, IntPtr.Zero, true);
+        }
 
         public static bool IsVisible(IntPtr hWnd)
         {
@@ -264,6 +300,7 @@ namespace WatermarkHider
         private readonly Native.WinEventDelegate winEventCallback;
         private IntPtr hookCreate = IntPtr.Zero;
         private IntPtr hookShow = IntPtr.Zero;
+        private readonly HashSet<long> shieldedWindows = new HashSet<long>();
         private bool exiting;
 
         public HiderContext()
@@ -316,7 +353,7 @@ namespace WatermarkHider
                 IntPtr.Zero, winEventCallback, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
 
             timer = new WinFormsTimer();
-            timer.Interval = 40;
+            timer.Interval = 20;
             timer.Tick += delegate { EnsureHidden(); };
             timer.Start();
             EnsureHidden();
@@ -331,6 +368,11 @@ namespace WatermarkHider
             }
             if (eventType == Native.EVENT_OBJECT_CREATE || eventType == Native.EVENT_OBJECT_SHOW)
             {
+                // Re-apply the empty region after a SHOW in case Explorer reset it.
+                if (eventType == Native.EVENT_OBJECT_SHOW)
+                {
+                    shieldedWindows.Remove(hwnd.ToInt64());
+                }
                 EnsureHidden();
             }
         }
@@ -343,8 +385,17 @@ namespace WatermarkHider
             }
 
             List<IntPtr> windows = Native.FindWatermarkWindows();
+            HashSet<long> live = new HashSet<long>();
             foreach (IntPtr window in windows)
             {
+                long key = window.ToInt64();
+                live.Add(key);
+                // Empty-region the window while it is hidden. Then a later ShowWindow by
+                // Explorer cannot present a frame, regardless of hook delivery latency.
+                if (!shieldedWindows.Contains(key) && Native.Shield(window))
+                {
+                    shieldedWindows.Add(key);
+                }
                 if (Native.IsVisible(window))
                 {
                     Native.ShowWindow(window, Native.SW_HIDE);
@@ -354,6 +405,8 @@ namespace WatermarkHider
                     }
                 }
             }
+            // Forget handles that no longer exist, so a reused handle gets shielded again.
+            shieldedWindows.IntersectWith(live);
         }
 
         private void RemoveHooks()
@@ -383,6 +436,7 @@ namespace WatermarkHider
             {
                 foreach (IntPtr window in Native.FindWatermarkWindows())
                 {
+                    Native.Unshield(window);
                     Native.ShowWindow(window, Native.SW_SHOWNA);
                 }
             }
