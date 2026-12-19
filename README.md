@@ -91,8 +91,8 @@
 
 ### 3. 登录后自动运行
 
-从 v1.1.0 起这一步是自动的：双击 EXE 后，它会在当前用户的  
-`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\WatermarkHider.lnk` 创建快捷方式。  
+从 v1.1.0 起这一步是自动的：双击 EXE 后，它会在当前用户的
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\WatermarkHider.lnk` 创建快捷方式。
 不需要管理员权限，也不需要手动运行 `shell:startup`。Windows 在下次登录时会通过这个快捷方式启动它。
 
 要关闭自启：右键幽灵图标，取消勾选 **登录后自动启动**。这会删除上面的快捷方式。
